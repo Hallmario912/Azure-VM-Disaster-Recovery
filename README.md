@@ -171,3 +171,89 @@ To prevent unnecessary Azure charges:
 ## Conclusion
 
 Successfully implemented and validated an Azure Backup and disaster recovery workflow, demonstrating the ability to protect virtual machine workloads, recover data, verify data integrity, and restore Azure infrastructure.
+
+
+## 7. Resource Cleanup & Break/Fix Troubleshooting
+
+### Incident: Azure Backup Resource Deletion Failure
+
+During resource cleanup, Azure blocked deletion of the automatically generated backup resource group.
+
+**Affected resource group:** `AzureBackupRG_eastus_1`
+
+**Error codes:**
+
+- ResourceGroupDeletionBlocked
+- ResourceDeletionFailed
+- DiskRestorePointUsedByCustomer
+
+### Root Cause Analysis
+
+1. Successfully disabled backup protection and deleted backup data.
+2. Deleted the original laboratory resource group.
+3. Identified a remaining Restore Point Collection.
+4. Attempted direct resource deletion, which failed.
+5. Investigated resource locks; none were returned.
+6. Analyzed Azure Activity Logs to identify the root cause.
+
+```powershell
+az monitor activity-log list --resource-group AzureBackupRG_eastus_1 --status Failed --offset 1h --query "[].properties.statusMessage" --output json
+```
+
+The Activity Log revealed an outstanding Shared Access Signature (SAS) associated with the disk restore point.
+
+### Remediation
+
+Used the Azure REST API to revoke active disk restore point access through the `endGetAccess` operation.
+
+```powershell
+az rest --method post --url "https://management.azure.com/subscriptions/$sub/resourceGroups/$rg/providers/Microsoft.Compute/restorePointCollections/$collection/restorePoints/$rp/diskRestorePoints/$disk/endGetAccess?api-version=2025-01-02"
+```
+
+The variables reference the affected subscription, resource group, restore point collection, restore point, and disk.
+
+Successfully deleted the remaining resource group.
+
+```powershell
+az group delete --name AzureBackupRG_eastus_1 --yes
+```
+
+### Post-Remediation Validation
+
+```powershell
+az group exists --name AzureBackupRG_eastus_1
+```
+
+**Actual output:**
+
+```
+false
+```
+
+![Successful Cleanup Verification](screenshots/cleanup-verification.png)
+
+### Incident Resolution
+
+| Task | Status |
+|---|---|
+| Backup protection disabled | Completed |
+| Backup data deletion | Completed |
+| Resource lock investigation | Completed |
+| Activity Log analysis | Completed |
+| Root cause identification | Completed |
+| SAS access revocation | Completed |
+| Resource group deletion | Completed |
+| Final cleanup verification | Passed |
+
+**Incident Status:** Resolved
+
+### Additional Skills Demonstrated
+
+- Azure REST API operations
+- Azure CLI administration
+- Activity Log analysis
+- Root cause analysis (RCA)
+- SAS access revocation
+- Resource dependency troubleshooting
+- Infrastructure decommissioning
+- Post-remediation validation
